@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cwtin - Overdrive Taktik Komuta Merkezi</title>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <style>
+        body {
+            margin: 0; padding: 0;
+            background: #030712;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex; justify-content: center; align-items: center;
+            min-height: 100vh;
+            user-select: none; -webkit-user-select: none;
+        }
+
+        #gameContainer {
+            position: relative; width: 100%; max-width: 800px; height: 400px;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.95);
+            background-color: #090d16; border: 2px solid #1e293b; overflow: hidden;
+        }
+
+        canvas { display: block; position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; }
+
+        #gameHUD {
+            position: absolute; top: 15px; left: 15px; z-index: 15;
+            pointer-events: none; width: calc(100% - 30px); display: none;
+        }
+
+        .hud-left { display: flex; flex-direction: column; gap: 4px; }
+        .hud-item {
+            font-size: 0.8rem; font-weight: 800; color: #94a3b8;
+            letter-spacing: 1px; text-transform: uppercase;
+        }
+
+        .bar-container { width: 100px; height: 5px; background: #1e293b; border: 1px solid #334155; margin-left: 8px; display: inline-block; vertical-align: middle; overflow: hidden;}
+        #fuelBar { width: 100%; height: 100%; background: #f1f5f9; }
+        #turboBar { width: 100%; height: 100%; background: #64748b; }
+
+        .level-badge {
+            position: absolute; top: 0; right: 0; font-size: 0.7rem; font-weight: 900;
+            color: #f8fafc; background: #0f172a; border: 1px solid #475569; padding: 4px 8px;
+            letter-spacing: 1px;
+        }
+
+        #bonusOverlay {
+            position: absolute; top: 90px; left: 50%; transform: translateX(-50%);
+            z-index: 16; color: #f8fafc; font-size: 1.2rem; font-weight: 900; display: none;
+            text-shadow: 0 0 15px rgba(255, 255, 255, 0.6); letter-spacing: 2px;
+        }
+
+        #mobileControls {
+            position: absolute; bottom: 15px; left: 0; width: 100%; z-index: 18;
+            display: none; justify-content: space-between; padding: 0 20px; box-sizing: border-box; pointer-events: none;
+        }
+        .control-group { display: flex; gap: 12px; pointer-events: auto; }
+        .touch-btn {
+            width: 55px; height: 55px; border-radius: 6px; background: rgba(15, 23, 42, 0.85);
+            border: 1px solid #475569; color: #f1f5f9; font-weight: 800; font-size: 0.65rem;
+            display: flex; justify-content: center; align-items: center; text-align: center;
+        }
+        .touch-btn:active { background: #f1f5f9; color: #0f172a; border-color: #f1f5f9; }
+
+        /* MOBİL SCROLL DESTEKLİ UI EKRANI */
+        .ui-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: flex-start; align-items: center;
+            background: #060911; color: #cbd5e1; opacity: 0; pointer-events: none;
+            transition: opacity 0.2s ease; text-align: center; z-index: 20; 
+            padding: 20px; box-sizing: border-box;
+            overflow-y: auto; touch-action: pan-y;
+        }
+        .ui-screen.active { opacity: 1; pointer-events: auto; }
+
+        h1 { font-size: 1.5rem; margin: 0 0 2px 0; color: #f8fafc; letter-spacing: 4px; font-weight: 900; }
+        .sub-title { font-size: 0.65rem; color: #64748b; margin: 0 0 15px 0; letter-spacing: 2px; text-transform: uppercase; }
+
+        .btn {
+            padding: 10px 20px; font-size: 0.7rem; font-weight: 900; color: #0f172a;
+            background: #f8fafc; border: none; border-radius: 4px; cursor: pointer;
+            letter-spacing: 1.5px; text-transform: uppercase; transition: all 0.2s ease;
+            width: 100%; box-sizing: border-box;
+        }
+        .btn:hover { background: #cbd5e1; }
+        .btn-danger { background: transparent; border: 1px solid #475569; color: #94a3b8; margin-top: 5px; }
+        .btn-danger:hover { background: rgba(255,255,255,0.05); color: #fff; }
+
+        .lobby-form {
+            display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 420px; margin-bottom: 15px;
+        }
+        .mp-input {
+            background: #04060a; border: 1px solid #334155; color: #f1f5f9; padding: 10px;
+            font-size: 0.8rem; border-radius: 4px; box-sizing: border-box; width: 100%; letter-spacing: 1px; text-align: center;
+        }
+        .room-display-box {
+            background: #111827; border: 1px dashed #475569; color: #38bdf8; padding: 8px;
+            font-size: 0.9rem; font-weight: bold; border-radius: 4px; letter-spacing: 2px;
+        }
+
+        /* Liste ve Chat Yan Yana / Alt Alta Grid Sistemi */
+        .lobby-data-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 600px; margin-bottom: 15px; text-align: left;
+        }
+        @media(max-width: 600px) { .lobby-data-grid { grid-template-columns: 1fr; } }
+
+        .data-panel {
+            background: #0c111d; border: 1px solid #1e293b; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; height: 130px;
+        }
+        .panel-title { font-size: 0.65rem; font-weight: 800; color: #64748b; letter-spacing: 1px; margin-bottom: 6px; text-transform: uppercase; }
+        
+        .players-list { overflow-y: auto; flex: 1; font-size: 0.75rem; color: #cbd5e1; display: flex; flex-direction: column; gap: 4px; }
+        .player-item { padding: 4px 8px; background: #04060a; border-radius: 3px; border-left: 2px solid #94a3b8; font-family: monospace; }
+
+        /* Chat Sistemi Alanları */
+        .chat-logs { overflow-y: auto; flex: 1; font-size: 0.7rem; color: #94a3b8; display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; font-family: monospace; }
+        .chat-row { line-height: 1.3; }
+        .chat-user { color: #f8fafc; font-weight: bold; }
+        .chat-input-wrapper { display: flex; gap: 4px; }
+        .chat-input { background: #04060a; border: 1px solid #1e293b; color: #fff; padding: 4px 8px; font-size: 0.7rem; border-radius: 3px; flex: 1; }
+
+        .bike-select-container { display: flex; gap: 10px; margin-bottom: 15px; width: 100%; max-width: 600px; justify-content: center; }
+        .bike-card {
+            flex: 1; background: #0c111d; border: 1px solid #1e293b; padding: 6px; border-radius: 6px; cursor: pointer;
+            display: flex; flex-direction: column; align-items: center; gap: 4px;
+        }
+        .bike-card.selected { border-color: #f8fafc; background: #1e293b; }
+        .bike-icon-thumb { width: 100%; height: 50px; border-radius: 4px; object-fit: contain; background: #04060a; }
+        .bike-info-btn { width: 100%; background: #111827; padding: 4px 2px; border-radius: 4px; text-align: center; }
+        .bike-card.selected .bike-info-btn { background: #f8fafc; }
+        .bike-info-btn h4 { margin: 0; font-size: 0.55rem; color: #cbd5e1; text-transform: uppercase; }
+        .bike-card.selected .bike-info-btn h4 { color: #0f172a; }
+    </style>
+</head>
+<body>
+
+    <div id="gameContainer">
+        <!-- Oyun İçi HUD -->
+        <div id="gameHUD">
+            <div class="hud-left">
+                <div class="hud-item" style="color: #f8fafc;">SKOR: <span id="coinText">0</span></div>
+                <div class="hud-item" style="color: #64748b;">REKOR: <span id="highScoreText">0</span> KM/S</div>
+                <div class="hud-item">HIZ: <span id="liveSpeedText" style="color:#cbd5e1;">0</span> KM/S</div>
+                <div class="hud-item">BENZİN: <div class="bar-container"><div id="fuelBar"></div></div></div>
+                <div class="hud-item">TURBO: <div class="bar-container"><div id="turboBar"></div></div></div>
+            </div>
+            <div id="hudLevelText" class="level-badge">FAZ: 1</div>
+        </div>
+
+        <div id="bonusOverlay">KOMBO +5</div>
+
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+        
+        <!-- Mobil Kontroller -->
+        <div id="mobileControls">
+            <div class="control-group">
+                <div class="touch-btn" id="btnBrake">FREN</div>
+                <div class="touch-btn" id="btnWheelie">ÖNÜ KALDIR</div>
+            </div>
+            <div class="control-group">
+                <div class="touch-btn" id="btnTurbo" style="border-color:#64748b;">TURBO</div>
+                <div class="touch-btn" id="btnGas">GAZ</div>
+            </div>
+        </div>
+
+        <!-- SCROLL DESTEKLİ GELİŞMİŞ LOBİ EKRANI -->
+        <div id="startScreen" class="ui-screen active">
+            <h1>CWTIN // OVERDRIVE</h1>
+            <div class="sub-title">Çok Oyunculu Taktiksel Operasyon Odası</div>
+            
+            <div class="lobby-form">
+                <!-- Sürücü Adı Girişi -->
+                <input type="text" class="mp-input" id="usernameInput" placeholder="Sürücü İsmi Girin" maxlength="12">
+                
+                <!-- Oda Kur Butonu -->
+                <button class="btn" style="background: #334155; color: #fff;" onclick="createRoomProtocol()">ODA KUR</button>
+                <div id="roomCodeDisplayBox" class="room-display-box" style="display: none;">ODA KODU: <span id="generatedCodeText">-----</span></div>
+                
+                <!-- Odaya Katıl Butonu -->
+                <button class="btn" style="background: #1e293b; color: #f1f5f9; border: 1px solid #475569;" onclick="joinRoomProtocol()">ODAYA KATIL</button>
+            </div>
+
+            <!-- BAŞLANGIÇTA GİZLİ: Canlı Oyuncu Listesi ve Chat Grid Bölümü -->
+            <div class="lobby-data-grid" id="lobbyDataGrid" style="display: none;">
+                <!-- Sürücü Listesi -->
+                <div class="data-panel">
+                    <div class="panel-title">Aktif Sürücüler</div>
+                    <div class="players-list" id="uiPlayersList">
+                        <div class="player-item" style="color: #64748b;">Oda bekleniyor...</div>
+                    </div>
+                </div>
+
+                <!-- Canlı Chat Taktik Alanı -->
+                <div class="data-panel">
+                    <div class="panel-title">Operasyon Taktik Chat</div>
+                    <div class="chat-logs" id="uiChatLogs">
+                        <div class="chat-row" style="color: #475569;">Kanala bağlanılıyor...</div>
+                    </div>
+                    <div class="chat-input-wrapper">
+                        <input type="text" class="chat-input" id="chatInputField" placeholder="Mesaj yaz..." onkeydown="if(event.key==='Enter') sendChatMessage()">
+                        <button class="btn" style="width: auto; padding: 2px 10px; font-size: 0.6rem;" onclick="sendChatMessage()">GÖNDER</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Motor Seçim Bölümü -->
+            <div class="bike-select-container">
+                <div class="bike-card selected" id="bike0" onclick="selectBike(0)">
+                    <img src="img/pp.png" class="bike-icon-thumb" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'100\' height=\'95\'><rect width=\'100\' height=\'95\' fill=\'%231e293b\'/><text x=\'45\' y=\'55\' fill=\'white\'>P</text></svg>'">
+                    <div class="bike-info-btn"><h4>NIGHTHAWK</h4></div>
+                </div>
+                <div class="bike-card" id="bike1" onclick="selectBike(1)">
+                    <img src="img/mp.png" class="bike-icon-thumb" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'100\' height=\'95\'><rect width=\'100\' height=\'95\' fill=\'%231e293b\'/><text x=\'45\' y=\'55\' fill=\'white\'>M</text></svg>'">
+                    <div class="bike-info-btn"><h4>CYBER-PULSE</h4></div>
+                </div>
+                <div class="bike-card" id="bike2" onclick="selectBike(2)">
+                    <img src="img/sp.png" class="bike-icon-thumb" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'100\' height=\'95\'><rect width=\'100\' height=\'95\' fill=\'%231e293b\'/><text x=\'45\' y=\'55\' fill=\'white\'>S</text></svg>'">
+                    <div class="bike-info-btn"><h4>APOCALYPSE</h4></div>
+                </div>
+            </div>
+
+            <div style="font-size:0.65rem; margin-bottom: 8px; letter-spacing: 1px; color: #94a3b8;">
+                CÜZDAN: <span id="garageGoldText" style="color:#f8fafc; font-weight:800;">0</span> C
+            </div>
+            <button class="btn" id="masterStartBtn" onclick="selectLevel(1)">OPERASYONU BAŞLAT</button>
+        </div>
+
+        <!-- Kazanma Ekranı -->
+        <div id="winScreen" class="ui-screen">
+            <h1>BÖLÜM TAMAMLANDI</h1>
+            <p id="winDesc" style="letter-spacing: 1px; line-height: 1.4;"></p>
+            <div style="display: flex; gap: 12px; width: 100%; max-width: 400px;">
+                <button class="btn" id="nextLevelBtn" onclick="nextLevel()">SONRAKİ FAZ</button>
+                <button class="btn btn-danger" onclick="backToGarage()">GARAJ</button>
+            </div>
+        </div>
+
+        <!-- Kaybetme Ekranı -->
+        <div id="gameOverScreen" class="ui-screen">
+            <h1>SİSTEM DESENKRONİZE!</h1>
+            <p id="gameOverDesc" style="letter-spacing: 1px;"></p>
+            <div style="width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 6px;">
+                <button class="btn" onclick="selectLevel(currentLevel)">YENİDEN BAŞLAT</button>
+                <button class="btn btn-danger" onclick="backToGarage()">GARAJ</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const startScreen = document.getElementById('startScreen');
+        const winScreen = document.getElementById('winScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const gameHUD = document.getElementById('gameHUD');
+        const mobileControls = document.getElementById('mobileControls');
+        const coinText = document.getElementById('coinText');
+        const highScoreText = document.getElementById('highScoreText');
+        const liveSpeedText = document.getElementById('liveSpeedText');
+        const fuelBar = document.getElementById('fuelBar');
+        const turboBar = document.getElementById('turboBar');
+        const winDesc = document.getElementById('winDesc');
+        const nextLevelBtn = document.getElementById('nextLevelBtn');
+        const hudLevelText = document.getElementById('hudLevelText');
+        const gameOverDesc = document.getElementById('gameOverDesc');
+        const bonusOverlay = document.getElementById('bonusOverlay');
+        const garageGoldText = document.getElementById('garageGoldText');
+        
+        // Çok Oyunculu Arayüz Elemanları
+        const usernameInput = document.getElementById('usernameInput');
+        const roomCodeDisplayBox = document.getElementById('roomCodeDisplayBox');
+        const generatedCodeText = document.getElementById('generatedCodeText');
+        const uiPlayersList = document.getElementById('uiPlayersList');
+        const uiChatLogs = document.getElementById('uiChatLogs');
+        const chatInputField = document.getElementById('chatInputField');
+        const masterStartBtn = document.getElementById('masterStartBtn');
+        const lobbyDataGrid = document.getElementById('lobbyDataGrid'); // Yeni eklenen referans
+
+        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 800;
+
+        const bikeStateImages = {
+            0: { d: new Image(), b: new Image(), k1: new Image(), k2: new Image() },
+            1: { d: new Image(), b: new Image(), k1: new Image(), k2: new Image() },
+            2: { d: new Image(), b: new Image(), k1: new Image(), k2: new Image() }
+        };
+
+        bikeStateImages[0].d.src = 'img/pd.png'; bikeStateImages[0].b.src = 'img/pb.png'; bikeStateImages[0].k1.src = 'img/pk1.png'; bikeStateImages[0].k2.src = 'img/pk2.png';
+        bikeStateImages[1].d.src = 'img/md.png'; bikeStateImages[1].b.src = 'img/mb.png'; bikeStateImages[1].k1.src = 'img/mk1.png'; bikeStateImages[1].k2.src = 'img/mk2.png';
+        bikeStateImages[2].d.src = 'img/sd.png'; bikeStateImages[2].b.src = 'img/sb.png'; bikeStateImages[2].k1.src = 'img/sk1.png'; bikeStateImages[2].k2.src = 'img/sk2.png';
+
+        const coinImg = new Image(); coinImg.src = 'coin.png';
+        const fuelImg = new Image(); fuelImg.src = 'fuel.png';
+
+        let saveFiles = JSON.parse(localStorage.getItem('cwtin_overdrive_v2')) || {
+            highScoreSpeed: 0,
+            goldWallet: 0,
+            selectedBikeIndex: 0
+        };
+
+        const bikeGarageProfiles = [
+            { name: "NIGHTHAWK", weight: 1.0, baseAccel: 0.30, turboMultiplier: 2.2, maxSafeAngle: 1.55 },
+            { name: "CYBER-PULSE", weight: 0.7, baseAccel: 0.42, turboMultiplier: 2.5, maxSafeAngle: 1.70 },
+            { name: "APOCALYPSE", weight: 1.2, baseAccel: 0.70, turboMultiplier: 4.2, maxSafeAngle: 1.45 }
+        ];
+
+        let myName = "Anonim";
+        let peer = null;
+        let isHost = false;
+        let hostConnection = null;       
+        let clientConnections = {};      
+        let remotePlayers = {};          
+
+        function generateRandom5CharRoomCode() {
+            let chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+            let code = "";
+            for(let i=0; i<5; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        // Protokol A: Oda Kurucu (Host) Tetikleme
+        function createRoomProtocol() {
+            let uName = usernameInput.value.trim();
+            if(!uName) { alert("Lütfen önce Sürücü İsmi girin!"); return; }
+
+            myName = uName;
+            isHost = true;
+            masterStartBtn.style.display = "block";
+
+            let raw5Code = generateRandom5CharRoomCode();
+            let networkPeerId = "CWTINROOM_" + raw5Code;
+
+            if(peer) peer.destroy();
+            peer = new Peer(networkPeerId);
+
+            peer.on('open', () => {
+                roomCodeDisplayBox.style.display = "block";
+                generatedCodeText.innerText = raw5Code;
+                lobbyDataGrid.style.display = "grid"; // BAĞLANTI AÇILDIĞINDA CHAT VE LISTEYI GÖSTER
+                addLocalChatMessage("SİSTEM", `Oda kuruldu. Kod: ${raw5Code}. Arkadaşlarından bu kodu girmelerini iste.`);
+                rebuildPlayersListUI();
+            });
+
+            peer.on('connection', (conn) => {
+                clientConnections[conn.peer] = conn;
+                
+                conn.on('open', () => {
+                    conn.send({ type: 'request_handshake' });
+                });
+
+                conn.on('data', (data) => {
+                    handleNetworkData(conn.peer, data);
+                });
+
+                conn.on('close', () => {
+                    if (remotePlayers[conn.peer]) {
+                        addLocalChatMessage("SİSTEM", `${remotePlayers[conn.peer].name} odadan ayrıldı.`);
+                    }
+                    delete clientConnections[conn.peer];
+                    delete remotePlayers[conn.peer];
+                    broadcastToAllClients({ type: 'remove_player', id: conn.peer });
+                    rebuildPlayersListUI();
+                });
+            });
+
+            peer.on('error', (err) => {
+                if(err.type === 'unavailable-id') {
+                    createRoomProtocol();
+                } else {
+                    console.error(err);
+                }
+            });
+        }
+
+        // Protokol B: Odaya Katılacak Kişi (Client) Tetikleme
+        function joinRoomProtocol() {
+            let uName = usernameInput.value.trim();
+            if(!uName) { alert("Lütfen önce Sürücü İsmi girin!"); return; }
+
+            let inputtedCode = prompt("Lütfen girmek istediğiniz 5 haneli oda kodunu yazın:").trim().toUpperCase();
+            if(!inputtedCode) return;
+
+            myName = uName;
+            isHost = false;
+            masterStartBtn.style.display = "none"; 
+
+            if(peer) peer.destroy();
+            peer = new Peer(); 
+
+            peer.on('open', () => {
+                let targetPeerId = "CWTINROOM_" + inputtedCode;
+                let conn = peer.connect(targetPeerId);
+                hostConnection = conn;
+
+                conn.on('open', () => {
+                    roomCodeDisplayBox.style.display = "block";
+                    generatedCodeText.innerText = inputtedCode;
+                    lobbyDataGrid.style.display = "grid"; // BAĞLANTI BAŞARILIYSA CHAT VE LISTEYI GÖSTER
+                    addLocalChatMessage("SİSTEM", `${inputtedCode} odasına başarıyla bağlanıldı.`);
+                });
+
+                conn.on('data', (data) => {
+                    handleNetworkData('host', data);
+                });
+
+                conn.on('close', () => {
+                    addLocalChatMessage("SİSTEM", "Oda bağlantısı koptu.");
+                    remotePlayers = {};
+                    rebuildPlayersListUI();
+                });
+            });
+        }
+
+        function sendChatMessage() {
+            let msg = chatInputField.value.trim();
+            if(!msg) return;
+
+            if(!peer) { alert("Önce bir odaya katılmalı veya kurmalısınız!"); return; }
+
+            let packet = { type: 'chat', user: myName, msg: msg };
+
+            if(isHost) {
+                addLocalChatMessage(myName, msg);
+                broadcastToAllClients(packet);
+            } else if(hostConnection && hostConnection.open) {
+                hostConnection.send(packet);
+            }
+            chatInputField.value = "";
+        }
+
+        function addLocalChatMessage(user, msg) {
+            let row = document.createElement('div');
+            row.className = "chat-row";
+            row.innerHTML = `<span class="chat-user">${user}:</span> ${msg}`;
+            uiChatLogs.appendChild(row);
+            uiChatLogs.scrollTop = uiChatLogs.scrollHeight;
+        }
+
+        function handleNetworkData(senderId, data) {
+            if (data.type === 'request_handshake') {
+                if(hostConnection) {
+                    hostConnection.send({ type: 'handshake_response', name: myName, bikeIndex: saveFiles.selectedBikeIndex });
+                }
+            } 
+            else if (data.type === 'handshake_response') {
+                remotePlayers[senderId] = {
+                    name: data.name,
+                    bikeIndex: data.bikeIndex,
+                    x: 100, y: 150, angle: 0, activeState: 'd'
+                };
+                addLocalChatMessage("SİSTEM", `${data.name} odaya katıldı.`);
+                rebuildPlayersListUI();
+                syncAllPlayersToClients();
+            } 
+            else if (data.type === 'sync_lobby_list') {
+                remotePlayers = data.players;
+                rebuildPlayersListUI();
+            }
+            else if (data.type === 'remove_player') {
+                if (remotePlayers[data.id]) {
+                    addLocalChatMessage("SİSTEM", `${remotePlayers[data.id].name} odadan ayrıldı.`);
+                }
+                delete remotePlayers[data.id];
+                rebuildPlayersListUI();
+            }
+            else if (data.type === 'chat') {
+                addLocalChatMessage(data.user, data.msg);
+                if(isHost) {
+                    broadcastToAllClients(data);
+                }
+            }
+            else if (data.type === 'pos') {
+                if (isHost && remotePlayers[senderId]) {
+                    remotePlayers[senderId].x = data.x;
+                    remotePlayers[senderId].y = data.y;
+                    remotePlayers[senderId].angle = data.angle;
+                    remotePlayers[senderId].activeState = data.activeState;
+                    
+                    broadcastToAllClients({
+                        type: 'remote_pos_update', id: senderId,
+                        x: data.x, y: data.y, angle: data.angle, activeState: data.activeState
+                    });
+                }
+            } 
+            else if (data.type === 'remote_pos_update') {
+                if (remotePlayers[data.id]) {
+                    remotePlayers[data.id].x = data.x;
+                    remotePlayers[data.id].y = data.y;
+                    remotePlayers[data.id].angle = data.angle;
+                    remotePlayers[data.id].activeState = data.activeState;
+                }
+            }
+            else if (data.type === 'force_start_game') {
+                currentLevel = data.level;
+                document.getElementById('hudLevelText').innerText = "FAZ: " + currentLevel + " // " + levelSettings[currentLevel].name.toUpperCase();
+                startGame();
+            }
+        }
+
+        function broadcastToAllClients(packet) {
+            for (let id in clientConnections) {
+                if (clientConnections[id] && clientConnections[id].open) {
+                    clientConnections[id].send(packet);
+                }
+            }
+        }
+
+        function syncAllPlayersToClients() {
+            if (!isHost) return;
+            broadcastToAllClients({ type: 'sync_lobby_list', players: remotePlayers });
+        }
+
+        function rebuildPlayersListUI() {
+            uiPlayersList.innerHTML = "";
+            
+            let me = document.createElement('div');
+            me.className = "player-item";
+            me.style.borderColor = "#38bdf8";
+            me.innerText = myName.toUpperCase() + " (SEN)";
+            uiPlayersList.appendChild(me);
+
+            for(let id in remotePlayers) {
+                let p = document.createElement('div');
+                p.className = "player-item";
+                p.innerText = (remotePlayers[id].name || "SÜRÜCÜ").toUpperCase();
+                uiPlayersList.appendChild(p);
+            }
+        }
+
+        function networkTick() {
+            if (!peer) return;
+
+            let activeState = 'd';
+            let info = getGroundInfo(bike.x);
+            let grounded = bike.y >= info.y - (bike.height / 2) && !info.chasm;
+
+            if (isDoingTrick) activeState = 'b';
+            else if (keys['wheelie']) activeState = 'k2';
+            else if (!grounded && bike.vy < -1) activeState = 'k1';
+
+            let posPacket = {
+                type: 'pos',
+                x: bike.x, y: bike.y, angle: isDoingTrick ? bike.angle + trickAngleOffset : bike.angle,
+                activeState: activeState
+            };
+
+            if (isHost) {
+                broadcastToAllClients({
+                    type: 'remote_pos_update', id: 'host',
+                    x: bike.x, y: bike.y, angle: posPacket.angle, activeState: activeState
+                });
+            } else if (hostConnection && hostConnection.open) {
+                hostConnection.send(posPacket);
+            }
+        }
+
+        function saveGame() { localStorage.setItem('cwtin_overdrive_v2', JSON.stringify(saveFiles)); }
+
+        function updateGarageUI() {
+            garageGoldText.innerText = saveFiles.goldWallet;
+            highScoreText.innerText = Math.floor(saveFiles.highScoreSpeed);
+            for(let i=0; i<3; i++) {
+                let card = document.getElementById('bike'+i);
+                if(card) {
+                    if(i === saveFiles.selectedBikeIndex) card.classList.add('selected');
+                    else card.classList.remove('selected');
+                }
+            }
+        }
+
+        function selectBike(index) {
+            saveFiles.selectedBikeIndex = index;
+            saveGame();
+            updateGarageUI();
+            if (isHost) {
+                if(remotePlayers['host']) remotePlayers['host'].bikeIndex = index;
+                syncAllPlayersToClients();
+            } else if (hostConnection && hostConnection.open) {
+                hostConnection.send({ type: 'request_handshake' });
+            }
+        }
+
+        let gameActive = false, keys = {}, cameraX = 0;
+        let currentLevel = 1, totalLevels = 3;
+        let collectedGoldThisRun = 0, currentMaxSpeedReached = 0;
+
+        let isDoingTrick = false;
+        let trickAngleOffset = 0;
+        let trickTriggeredInThisChasm = false;
+
+        const levelSettings = {
+            1: { name: "Endüstriyel Bölge", color: "#1e293b", GroundLine: "#475569", frequency: 0.006, amplitude: 35 },
+            2: { name: "Karanlık Sırt", color: "#0f172a", GroundLine: "#334155", frequency: 0.012, amplitude: 45 },
+            3: { name: "Asfalt Uçurumu", color: "#090d16", GroundLine: "#1e293b", frequency: 0.010, amplitude: 30 } 
+        };
+
+        let coins = [], fuels = [], score = 0, fuelAmount = 100, turboAmount = 100;
+        let bike = { x: 100, y: 200, vx: 0, vy: 0, angle: 0, vAngle: 0, width: 115, height: 100, gravity: 0.38, friction: 0.99, airControl: 0.09, wheelieForce: -0.038 };
+        
+        const mapLength = 5000; 
+        const finishX = mapLength - 250;
+        let hills = [];
+
+        function generateHills() {
+            hills = []; coins = []; fuels = [];
+            let settings = levelSettings[currentLevel];
+
+            for (let x = 0; x <= mapLength + 400; x += 20) {
+                let isChasm = false;
+                if ((x > 1100 && x < 1360) || (x > 2400 && x < 2700) || (x > 3700 && x < 4000)) isChasm = true;
+
+                let y = 300 + Math.sin(x * settings.frequency) * settings.amplitude + Math.cos(x * 0.003) * 15;
+                if (x < 350) { y = 300; isChasm = false; }
+                if (x > finishX - 100) { y = 320; isChasm = false; }
+
+                hills.push({ x: x, y: y, chasm: isChasm });
+
+                let pseudoRandom = Math.sin(x) * 10000 - Math.floor(Math.sin(x) * 10000); 
+                if (!isChasm && x > 450 && x < finishX - 150 && x % 140 === 0) {
+                    if (pseudoRandom < 0.15) fuels.push({ x: x, y: y - 55, collected: false });
+                    else if (pseudoRandom < 0.50) coins.push({ x: x, y: y - 45, collected: false });
+                }
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase(); keys[key] = true;
+            if(e.key === " " || e.key === "ArrowUp" || key === "w") { keys["wheelie"] = true; e.preventDefault(); }
+            if(e.key === "Shift") { keys["turbo"] = true; e.preventDefault(); }
+        });
+        window.addEventListener('keyup', (e) => {
+            const key = e.key.toLowerCase(); keys[key] = false;
+            if(e.key === " " || e.key === "ArrowUp" || key === "w") keys["wheelie"] = false;
+            if(e.key === "Shift") keys["turbo"] = false;
+        });
+
+        if (isMobile) {
+            document.getElementById('btnGas').addEventListener('touchstart', (e) => { e.preventDefault(); keys['d'] = true; });
+            document.getElementById('btnGas').addEventListener('touchend', () => { keys['d'] = false; });
+            document.getElementById('btnBrake').addEventListener('touchstart', (e) => { e.preventDefault(); keys['a'] = true; });
+            document.getElementById('btnBrake').addEventListener('touchend', () => { keys['a'] = false; });
+            document.getElementById('btnWheelie').addEventListener('touchstart', (e) => { e.preventDefault(); keys['wheelie'] = true; });
+            document.getElementById('btnWheelie').addEventListener('touchend', () => { keys['wheelie'] = false; });
+            document.getElementById('btnTurbo').addEventListener('touchstart', (e) => { e.preventDefault(); keys['turbo'] = true; });
+            document.getElementById('btnTurbo').addEventListener('touchend', () => { keys['turbo'] = false; });
+        }
+
+        function getGroundInfo(x) {
+            if (x <= 0) return { y: hills[0] ? hills[0].y : 300, chasm: false };
+            if (x >= mapLength) return { y: hills[hills.length - 1] ? hills[hills.length - 1].y : 320, chasm: false };
+            let index = Math.floor(x / 20);
+            if (index >= hills.length - 1) return { y: hills[hills.length - 1].y, chasm: hills[hills.length - 1].chasm };
+            let nextIndex = index + 1;
+            let ratio = (x % 20) / 20;
+            return { y: hills[index].y + (hills[nextIndex].y - hills[index].y) * ratio, chasm: hills[index].chasm };
+        }
+
+        function triggerGameOver(title, description) {
+            gameActive = false; gameHUD.style.display = "none"; mobileControls.style.display = "none";
+            document.getElementById('gameOverScreen').classList.add('active');
+            gameOverDesc.innerText = description;
+            saveFiles.goldWallet += collectedGoldThisRun;
+            if (currentMaxSpeedReached > saveFiles.highScoreSpeed) saveFiles.highScoreSpeed = currentMaxSpeedReached;
+            saveGame();
+        }
+
+        function selectLevel(lvl) {
+            currentLevel = lvl;
+            if (isHost) {
+                broadcastToAllClients({ type: 'force_start_game', level: currentLevel });
+            }
+            document.getElementById('hudLevelText').innerText = "FAZ: " + currentLevel + " // " + levelSettings[currentLevel].name.toUpperCase();
+            startGame();
+        }
+
+        function nextLevel() { if (currentLevel < totalLevels) selectLevel(currentLevel + 1); }
+        
+        function backToGarage() { 
+            gameOverScreen.classList.remove('active'); 
+            winScreen.classList.remove('active'); 
+            gameHUD.style.display = "none";
+            mobileControls.style.display = "none";
+            startScreen.classList.add('active'); 
+            lobbyDataGrid.style.display = "none"; // GARAJA DÖNÜNCE CHAT/LISTE ALANINI TEKRAR GİZLE
+            updateGarageUI(); 
+        }
+
+        function startGame() {
+            startScreen.classList.remove('active'); winScreen.classList.remove('active'); gameOverScreen.classList.remove('active');
+            gameHUD.style.display = "block"; if (isMobile) mobileControls.style.display = "flex";
+
+            bike.x = 100; bike.y = 150; bike.vx = 0; bike.vy = 0; bike.angle = 0; bike.vAngle = 0; cameraX = 0;
+            score = 0; fuelAmount = 100; turboAmount = 100;
+            collectedGoldThisRun = 0; currentMaxSpeedReached = 0;
+            isDoingTrick = false; trickAngleOffset = 0; trickTriggeredInThisChasm = false;
+            
+            coinText.innerText = score;
+            highScoreText.innerText = Math.floor(saveFiles.highScoreSpeed);
+
+            generateHills();
+            gameActive = true;
+        }
+
+        let bonusTick = 0;
+
+        function update() {
+            if (!gameActive) return;
+
+            let currentProfile = bikeGarageProfiles[saveFiles.selectedBikeIndex];
+            let info = getGroundInfo(bike.x);
+            let isInsideGround = bike.y >= info.y - (bike.height / 2);
+            let wasGrounded = isInsideGround && !info.chasm;
+
+            if (!info.chasm) trickTriggeredInThisChasm = false;
+
+            if (info.chasm) {
+                wasGrounded = false;
+                if (keys['wheelie'] && !trickTriggeredInThisChasm) {
+                    isDoingTrick = true;
+                    trickTriggeredInThisChasm = true;
+                    trickAngleOffset = 0;
+                    bike.vx = Math.max(bike.vx, 18); 
+                    bike.vy = -7.0; 
+                    score += 100; collectedGoldThisRun += 100; coinText.innerText = score;
+                    bonusOverlay.innerText = "HAVA NUMARASI BAŞARILI +100";
+                    bonusOverlay.style.display = "block";
+                    setTimeout(() => bonusOverlay.style.display = "none", 800);
+                }
+                if (bike.y > 490) { triggerGameOver("UÇURUM BOŞLUĞU", "Uçurumu aşamadın, derinliğe düştün."); return; }
+            }
+
+            if (isDoingTrick) {
+                trickAngleOffset += 0.24; 
+                if (trickAngleOffset >= Math.PI * 2) { isDoingTrick = false; trickAngleOffset = 0; }
+            }
+
+            let drain = 0.035;
+            if (keys['d'] || keys['arrowright']) drain = 0.05;
+            if (keys['turbo'] && turboAmount > 0) drain = 0.22;
+            fuelAmount -= drain;
+            if (fuelAmount <= 0) { triggerGameOver("YAKIT TÜKENDİ", "Kritik yakıt seviyesi bitti."); return; }
+            fuelBar.style.width = fuelAmount + "%";
+
+            let currentAccel = currentProfile.baseAccel;
+            if (keys['turbo'] && turboAmount > 0) {
+                currentAccel = currentProfile.baseAccel * currentProfile.turboMultiplier * 2.5;
+                turboAmount -= 1.6;
+                bike.vx += currentAccel;
+            } else {
+                if (turboAmount < 100) turboAmount += 0.3;
+            }
+            turboBar.style.width = turboAmount + "%";
+
+            if (keys['d'] || keys['arrowright']) {
+                if (wasGrounded) { bike.vx += currentAccel; bike.vAngle += 0.009; } 
+                else if (!isDoingTrick) { bike.vAngle += bike.airControl * 0.09; }
+            }
+            if (keys['a'] || keys['arrowleft']) {
+                if (wasGrounded) { bike.vx -= currentAccel * 1.3; bike.vAngle -= 0.009; } 
+                else if (!isDoingTrick) { bike.vAngle -= bike.airControl * 0.09; }
+            }
+
+            if (keys['wheelie'] && !info.chasm && !isDoingTrick) {
+                if (wasGrounded) {
+                    bike.vAngle += bike.wheelieForce * (1 / currentProfile.weight);
+                    bike.vy -= 0.5;
+                } else {
+                    bike.vAngle -= bike.airControl * 0.06;
+                }
+                if (wasGrounded && bike.vx > 3) {
+                    bonusTick++;
+                    if (bonusTick % 12 === 0) {
+                        score += 5; collectedGoldThisRun += 5; coinText.innerText = score;
+                        bonusOverlay.innerText = "TEK TEKER BONUSU +5"; bonusOverlay.style.display = "block";
+                        setTimeout(() => bonusOverlay.style.display = "none", 400);
+                    }
+                }
+            }
+
+            bike.vy += bike.gravity * currentProfile.weight;
+            bike.vx *= bike.friction;
+            if (wasGrounded) bike.vAngle *= 0.65; else if (!isDoingTrick) bike.vAngle *= 0.98;
+
+            bike.x += bike.vx;
+            bike.y += bike.vy;
+            if (!isDoingTrick) bike.angle += bike.vAngle;
+
+            let currentDisplaySpeed = Math.abs(bike.vx) * 12;
+            liveSpeedText.innerText = Math.floor(currentDisplaySpeed);
+            if (currentDisplaySpeed > currentMaxSpeedReached) currentMaxSpeedReached = currentDisplaySpeed;
+
+            let frontInfo = getGroundInfo(bike.x + 35);
+            let backInfo = getGroundInfo(bike.x - 35);
+            let targetAngle = Math.atan2(frontInfo.y - backInfo.y, 70);
+
+            if (bike.x < 20) { bike.x = 20; bike.vx = 0; }
+
+            if (bike.y >= info.y - bike.height / 2 && !info.chasm) {
+                let angleDiff = Math.abs(bike.angle - targetAngle);
+                if (angleDiff > Math.PI) angleDiff = Math.PI * 2 - angleDiff;
+
+                if (angleDiff > currentProfile.maxSafeAngle && !wasGrounded && bike.vy > 4 && !isDoingTrick) {
+                    triggerGameOver("ŞASİ HASARI", "Sert iniş açısı aracı parçaladı.");
+                    return;
+                }
+
+                bike.y = info.y - bike.height / 2;
+                bike.vy = 0;
+                if (isDoingTrick) { isDoingTrick = false; trickAngleOffset = 0; }
+
+                if (!keys['wheelie']) bike.angle = bike.angle * 0.20 + targetAngle * 0.80;
+                else bike.angle = bike.angle * 0.4 + (targetAngle - 0.22) * 0.6;
+            }
+
+            for (let coin of coins) {
+                if (!coin.collected && Math.hypot(bike.x - coin.x, bike.y - coin.y) < 45) {
+                    coin.collected = true; score += 25; collectedGoldThisRun += 25; coinText.innerText = score;
+                }
+            }
+            for (let fuel of fuels) {
+                if (!fuel.collected && Math.hypot(bike.x - fuel.x, bike.y - fuel.y) < 48) {
+                    fuel.collected = true; fuelAmount = Math.min(100, fuelAmount + 35);
+                }
+            }
+
+            if (bike.x >= finishX) {
+                gameActive = false; gameHUD.style.display = "none"; mobileControls.style.display = "none";
+                saveFiles.goldWallet += collectedGoldThisRun;
+                if (currentMaxSpeedReached > saveFiles.highScoreSpeed) saveFiles.highScoreSpeed = currentMaxSpeedReached;
+                saveGame();
+
+                if (currentLevel < totalLevels) {
+                    winDesc.innerHTML = `SEKTÖR GÜVENE ALINDI.<br><br>KAZANILAN SERMAYE: <span style="color: #f1f5f9; font-weight: 800;">+${collectedGoldThisRun} C</span><br>MAKSİMUM HIZ: <span style="color:#cbd5e1;">${Math.floor(currentMaxSpeedReached)} KM/S</span>`;
+                    nextLevelBtn.style.display = "inline-block";
+                } else {
+                    winDesc.innerHTML = `🏆 OVERDRIVE PROTOKOLÜ BAŞARIYLA YÜRÜTÜLDÜ 🏆<br><br>EN YÜKSEK REKOR: <span style="color: #fff; font-weight: 900;">${Math.floor(currentMaxSpeedReached)} KM/S</span>`;
+                    nextLevelBtn.style.display = "none";
+                }
+                winScreen.classList.add('active');
+            }
+
+            networkTick();
+
+            let targetCameraX = bike.x - 180;
+            if (targetCameraX < 0) targetCameraX = 0;
+            if (targetCameraX > mapLength - canvas.width) targetCameraX = mapLength - canvas.width;
+            cameraX += (targetCameraX - cameraX) * 0.12;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#05070c';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save(); ctx.translate(-cameraX, 0);
+
+            let currentColors = levelSettings[currentLevel];
+            ctx.fillStyle = currentColors.color;
+            ctx.beginPath(); ctx.moveTo(0, canvas.height);
+            for (let i = 0; i < hills.length; i++) {
+                let p = hills[i];
+                if (p.chasm) ctx.lineTo(p.x, canvas.height); else ctx.lineTo(p.x, p.y);
+            }
+            ctx.lineTo(mapLength + 400, canvas.height); ctx.closePath(); ctx.fill();
+
+            ctx.fillStyle = '#f1f5f9';
+            for (let i = 1; i < hills.length - 1; i++) {
+                if (hills[i].chasm && !hills[i-1].chasm) ctx.fillRect(hills[i-1].x - 3, hills[i-1].y - 2, 6, 6);
+                if (!hills[i].chasm && hills[i-1].chasm) ctx.fillRect(hills[i].x - 3, hills[i].y - 2, 6, 6);
+            }
+
+            ctx.fillStyle = '#020408'; ctx.globalAlpha = 0.75;
+            ctx.fillRect(0, 310, mapLength + 400, canvas.height); ctx.globalAlpha = 1.0;
+
+            for (let coin of coins) {
+                if (!coin.collected) { 
+                    if (coinImg.complete && coinImg.naturalWidth !== 0) ctx.drawImage(coinImg, coin.x - 12, coin.y - 12, 24, 24);
+                    else { ctx.fillStyle = '#f1f5f9'; ctx.beginPath(); ctx.arc(coin.x, coin.y, 6, 0, Math.PI*2); ctx.fill(); }
+                }
+            }
+            for (let fuel of fuels) {
+                if (!fuel.collected) { 
+                    if (fuelImg.complete && fuelImg.naturalWidth !== 0) ctx.drawImage(fuelImg, fuel.x - 15, fuel.y - 15, 30, 30);
+                    else { ctx.fillStyle = '#64748b'; ctx.fillRect(fuel.x - 7, fuel.y - 10, 14, 20); }
+                }
+            }
+
+            let gateX = finishX + 60; let gateY = getGroundInfo(gateX).y;
+            ctx.fillStyle = '#f8fafc'; ctx.fillRect(gateX - 4, gateY - 80, 8, 80);
+
+            for (let pId in remotePlayers) {
+                let rPlayer = remotePlayers[pId];
+                if (pId === 'host' && !isHost && rPlayer.name === myName) continue;
+
+                ctx.save();
+                ctx.globalAlpha = 0.40; 
+                ctx.translate(rPlayer.x, rPlayer.y);
+                
+                ctx.fillStyle = "#94a3b8";
+                ctx.font = "bold 10px monospace";
+                ctx.textAlign = "center";
+                ctx.fillText((rPlayer.name || "SÜRÜCÜ").toUpperCase(), 0, -bike.height / 2 - 8);
+
+                ctx.rotate(rPlayer.angle);
+                
+                let rIndex = rPlayer.bikeIndex || 0;
+                let rState = rPlayer.activeState || 'd';
+                let rImg = bikeStateImages[rIndex][rState];
+                
+                if (rImg && rImg.complete && rImg.naturalWidth !== 0) {
+                    ctx.drawImage(rImg, -bike.width / 2, -bike.height / 2, bike.width, bike.height);
+                } else {
+                    ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2;
+                    ctx.strokeRect(-bike.width/2, -bike.height/2, bike.width, bike.height);
+                }
+                ctx.restore();
+            }
+
+            ctx.save(); 
+            ctx.translate(bike.x, bike.y);
+            
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = "bold 11px monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(myName.toUpperCase(), 0, -bike.height / 2 - 10);
+
+            if (isDoingTrick) ctx.rotate(bike.angle + trickAngleOffset);
+            else ctx.rotate(bike.angle);
+            
+            let selectedIndex = saveFiles.selectedBikeIndex;
+            let activeImg = bikeStateImages[selectedIndex].d;
+
+            let info = getGroundInfo(bike.x);
+            let isInsideGround = bike.y >= info.y - (bike.height / 2);
+            let grounded = isInsideGround && !info.chasm;
+
+            if (isDoingTrick) {
+                activeImg = bikeStateImages[selectedIndex].b; 
+            } else if (keys['wheelie']) {
+                if (grounded) {
+                    activeImg = Math.abs(bike.vx) > 8 ? bikeStateImages[selectedIndex].k2 : bikeStateImages[selectedIndex].k1;
+                } else {
+                    activeImg = bikeStateImages[selectedIndex].k2; 
+                }
+            } else if (!grounded && bike.vy < -1) {
+                activeImg = bikeStateImages[selectedIndex].k1; 
+            }
+
+            if (activeImg.complete && activeImg.naturalWidth !== 0) {
+                ctx.drawImage(activeImg, -bike.width / 2, -bike.height / 2, bike.width, bike.height);
+            } else {
+                ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2;
+                ctx.strokeRect(-bike.width/2, -bike.height/2, bike.width, bike.height);
+            }
+            
+            ctx.restore(); ctx.restore();
+        }
+
+        function gameLoop() { update(); draw(); requestAnimationFrame(gameLoop); }
+
+        updateGarageUI();
+        generateHills();
+        gameLoop();
+    </script>
+</body>
+</html>
